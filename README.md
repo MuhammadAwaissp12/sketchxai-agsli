@@ -1,76 +1,22 @@
-# SketchXAI — Attention-Guided Stroke Location Inversion (AG-SLI)
+# Evaluating Attention-Guided Stroke Location Inversion for Explainable Sketch Recognition: A Paired Multi-Seed Study
 
-Explainable AI for human sketch recognition. AG-SLI speeds up **Stroke Location Inversion (SLI)** —
-a technique that reconstructs plausible stroke positions from a trained sketch classifier — by
-guiding the optimization with the model's own transformer attention over strokes.
+Explainable AI for human sketch recognition. This repository investigates whether internal ViT self-attention weights can accelerate **Stroke Location Inversion (SLI)** — a technique that optimizes randomized stroke positions to recover classifier confidence — by prioritizing strokes during gradient-based inversion (**AG-SLI**).
 
 Built on top of the ViT-based [SketchXAI](https://github.com/WinKawaks/SketchXAI) architecture.
 
 ## Highlights
 
-- **86.13% validation accuracy** training a ViT-based sketch classifier from scratch on a
-  90,000-sketch QuickDraw subset (30 categories), in 10 epochs.
-- Two AG-SLI formulations, evaluated honestly:
-  - **Continuous attention-weighted gradient scaling** (exploratory) — tested at scale and found to
-    give **no consistent** convergence-speed benefit.
-  - **Rank-based top-k attention boost** (refined) — boosts the gradient of the top 30% most-attended
-    strokes (averaged over the last 4 transformer layers) by a fixed 2× factor, linearly decaying to
-    1× over the first half of optimization. This mechanism **consistently and reproducibly** improves
-    convergence speed on independently-sampled hard cases, without hurting final recovery accuracy.
-- Qualitative recovery panels comparing baseline vs. AG-SLI stroke reconstruction over iterations.
+- **86.13% validation accuracy** and **86.31% test accuracy** training a ViT-based sketch classifier from scratch on a 90,000-sketch QuickDraw subset (30 categories), in 10 epochs.
+- Two AG-SLI formulations evaluated across a staged, multi-seed empirical protocol:
+  - **Continuous attention-weighted gradient scaling** (initial formulation) — scales per-stroke gradients proportionally to final-layer $\mathrm{CLS}$-to-stroke attention; failed to replicate across independent cohorts (median convergence changes from $-47.8\%$ to $+40.0\%$).
+  - **Rank-based top-$k$ attention boost with temporal decay** (refined formulation) — averages attention over the final 4 transformer layers and applies a fixed $2\times$ gradient boost to the top 30% most-attended strokes, linearly decaying to $1\times$ over the first half of optimization ($d = 0.5$). While this initially appeared to reduce median iterations by $14.3\%\text{--}33.3\%$ on post-hoc identified hard-case cohorts ($\ge 5$ baseline steps), a **strictly paired, multi-seed ablation** ($n = 87$ hard cases, identical initial stroke layouts across seeds 2--4) showed **no statistically significant speedup** over uniform SLI (median 9 vs. 8 iterations, $p = 0.44$ on seed 2; $p_{\text{3-seed}} = 0.19$), and no difference between attention-guided top-$k$ and random top-$k$ boosting ($p_{\text{3-seed}} = 0.81$).
+- **Negligible per-step overhead** on an NVIDIA Tesla T4 GPU ($34.29 \pm 0.77\,\text{ms}$ for uniform SLI vs. $33.96 \pm 0.74\,\text{ms}$ for rank-based AG-SLI per step at batch size 1).
+- Qualitative recovery panels comparing uniform SLI and rank-based AG-SLI trajectories alongside paired hard-case examples.
 
 ## Repository structure
 
-```
-├── ag-sli-clean.ipynb     # Main notebook: training + AG-SLI experiments, cleaned & documented
-├── app.py                 # Streamlit demo (see below)
+```text
+├── ag-sli-clean.ipynb     # Main notebook: training + staged & paired multi-seed AG-SLI experiments
+├── app.py                 # Interactive Streamlit demo (see below)
 ├── requirements.txt
 └── README.md
-```
-
-## Method summary
-
-Given a trained sketch classifier and a target category, SLI starts from randomized stroke
-positions and optimizes them (via gradient descent) to maximize the classifier's confidence in the
-target category — effectively "inverting" the model to reveal what stroke arrangement it associates
-with a class. AG-SLI accelerates this by scaling gradients according to which strokes the model's
-own attention says matter most for the current prediction.
-
-## Running the notebook
-
-The notebook was developed on Kaggle/Colab with a Tesla T4 GPU. It expects:
-- A QuickDraw-derived HDF5 dataset with a `categories.pkl` index file (30 categories)
-- The [SketchXAI](https://github.com/WinKawaks/SketchXAI) repo cloned alongside (done automatically
-  in the first cell)
-
-Open `ag-sli-clean.ipynb` and run top to bottom. Training takes several hours on a single T4; the
-inversion/AG-SLI experiments run in minutes.
-
-## Streamlit demo
-
-`app.py` is a lightweight interactive demo that visualizes the convergence-speed comparison between
-baseline SLI and AG-SLI (using the results produced by the notebook), so recruiters/reviewers can
-explore the results without running the notebook. See inline comments in `app.py` for how to point
-it at your own results file.
-
-```bash
-pip install -r requirements.txt
-streamlit run app.py
-```
-
-## Citation
-
-If the original SketchXAI architecture or SLI mechanism is referenced, please cite the original paper:
-
-```
-@article{qu2023sketchxai,
-  title={SketchXAI: A First Look at Explainability for Human Sketches},
-  author={Qu, Zhiyu and others},
-  year={2023}
-}
-```
-
-## Author
-
-Muhammad Awais — PhD Candidate, University of Debrecen, Hungary.
-Work submitted to *Scientific Reports* (Springer Nature), currently under peer review.
